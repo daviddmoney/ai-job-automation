@@ -17,10 +17,24 @@ export function encryptTotpSecret(secret: string) {
 
 export function decryptTotpSecret(value: string) {
   const [ivPart, tagPart, dataPart] = value.split(".");
-  if (!ivPart || !tagPart || !dataPart) throw new Error("INVALID_ENCRYPTED_TOTP_SECRET");
-  const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivPart, "base64url"));
+
+  if (!ivPart || !tagPart || !dataPart) {
+    throw new Error("INVALID_ENCRYPTED_TOTP_SECRET");
+  }
+
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    encryptionKey(),
+    Buffer.from(ivPart, "base64url"),
+    { authTagLength: 16 }
+  );
+
   decipher.setAuthTag(Buffer.from(tagPart, "base64url"));
-  return Buffer.concat([decipher.update(Buffer.from(dataPart, "base64url")), decipher.final()]).toString("utf8");
+
+  return Buffer.concat([
+    decipher.update(Buffer.from(dataPart, "base64url")),
+    decipher.final()
+  ]).toString("utf8");
 }
 
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
