@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fetchBoardJson, employerName, explicitRemoteEligibility } from "../src/lib/jobs/sources/board-utils.ts";
-import { isSupportedTranslationLanguage } from "../src/lib/translation/index.ts";
+import { isSupportedTranslationLanguage, translateText } from "../src/lib/translation/index.ts";
+import { matchesLanguageOption } from "../src/lib/language-options.ts";
 
 test("board request retries transient provider errors then succeeds", async () => {
  const original = globalThis.fetch;
@@ -117,13 +118,30 @@ test("multipart body reader preserves a bounded PDF upload", async () => {
     assert.ok(file instanceof File);
     assert.equal(file.size, 8);
     assert.equal(file.type, "application/pdf");
+    assert.equal(file.name, "cv.pdf");
+    assert.equal(
+      Buffer.from(await file.arrayBuffer()).toString("utf8"),
+      "%PDF-1.7"
+    );
   }
 });
 
 test("multipart body reader rejects oversized streamed bodies and wrong content types", async () => {
-  const form = new FormData();
-  form.append("file", new Blob([Buffer.alloc(2048, 0x41)], { type: "application/pdf" }), "large.pdf");
-  const request = new Request("https://example.invalid/api/cv", { method: "POST", body: form });
+  // Use a deterministic stream rather than undici's FormData encoder.
+  const oversizedBody = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(2048).fill(0x41));
+      controller.close();
+    },
+  });
+
+  const request = new Request("https://example.invalid/api/cv", {
+    method: "POST",
+    headers: { "content-type": "multipart/form-data; boundary=test-boundary" },
+    body: oversizedBody,
+    duplex: "half",
+  });
+
   const tooLarge = await readLimitedFormData(request, 1024);
   assert.equal(tooLarge.ok, false);
   if (!tooLarge.ok) assert.equal(tooLarge.status, 413);
@@ -237,4 +255,47 @@ test("rate limiting accepts valid authenticated IPv4/IPv6 edge identity and hash
     if (previousAuthSecret === undefined) delete process.env.AUTH_SECRET;
     else process.env.AUTH_SECRET = previousAuthSecret;
   }
+});
+
+
+test("language option search matches native names as well as labels and ISO codes", () => {
+ const option = { value: "yo", label: "Yoruba (yor · ISO 639-1 yo)", native: "Èdè Yorùbá" };
+ assert.equal(matchesLanguageOption(option, "yoruba"), true);
+ assert.equal(matchesLanguageOption(option, "ÈDÈ YORÙBÁ"), true);
+ assert.equal(matchesLanguageOption(option, "yo"), true);
+ assert.equal(matchesLanguageOption(option, "  "), true);
+ assert.equal(matchesLanguageOption(option, "swahili"), false);
+});
+
+test("translation language validation includes provider-specific languages", () => {
+ assert.equal(isSupportedTranslationLanguage("af"), true);
+ assert.equal(isSupportedTranslationLanguage("az"), true);
+ assert.equal(isSupportedTranslationLanguage("bn"), true);
+ assert.equal(isSupportedTranslationLanguage("ca"), true);
+ assert.equal(isSupportedTranslationLanguage("made-up-language"), false);
+});
+
+
+test("AWS Translate is skipped when the source language is automatic", async () => {
+ const previous = {
+  access: process.env.AWS_ACCESS_KEY_ID,
+  secret: process.env.AWS_SECRET_ACCESS_KEY,
+  region: process.env.AWS_TRANSLATE_REGION,
+  order: process.env.TRANSLATION_PROVIDER_ORDER,
+ };
+ process.env.AWS_ACCESS_KEY_ID = "test-access-key";
+ process.env.AWS_SECRET_ACCESS_KEY = "test-secret-key";
+ process.env.AWS_TRANSLATE_REGION = "us-east-1";
+ process.env.TRANSLATION_PROVIDER_ORDER = "aws";
+ try {
+  await assert.rejects(
+   () => translateText({ text: "hello", sourceLanguage: "auto", targetLanguage: "af" }),
+   /TRANSLATION_LANGUAGE_UNSUPPORTED/
+  );
+ } finally {
+  if (previous.access === undefined) delete process.env.AWS_ACCESS_KEY_ID; else process.env.AWS_ACCESS_KEY_ID = previous.access;
+  if (previous.secret === undefined) delete process.env.AWS_SECRET_ACCESS_KEY; else process.env.AWS_SECRET_ACCESS_KEY = previous.secret;
+  if (previous.region === undefined) delete process.env.AWS_TRANSLATE_REGION; else process.env.AWS_TRANSLATE_REGION = previous.region;
+  if (previous.order === undefined) delete process.env.TRANSLATION_PROVIDER_ORDER; else process.env.TRANSLATION_PROVIDER_ORDER = previous.order;
+ }
 });
