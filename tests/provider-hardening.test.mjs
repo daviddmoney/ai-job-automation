@@ -120,22 +120,38 @@ test("multipart body reader preserves a bounded PDF upload", async () => {
   }
 });
 
+
 test("multipart body reader rejects oversized streamed bodies and wrong content types", async () => {
-  const form = new FormData();
-  form.append("file", new Blob([Buffer.alloc(2048, 0x41)], { type: "application/pdf" }), "large.pdf");
-  const request = new Request("https://example.invalid/api/cv", { method: "POST", body: form });
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(2048).fill(0x41));
+      controller.close();
+    }
+  });
+
+  const request = new Request("https://example.invalid/api/cv", {
+    method: "POST",
+    headers: {
+      "content-type": "multipart/form-data; boundary=test-boundary"
+    },
+    body,
+    duplex: "half"
+  });
+
   const tooLarge = await readLimitedFormData(request, 1024);
   assert.equal(tooLarge.ok, false);
   if (!tooLarge.ok) assert.equal(tooLarge.status, 413);
 
   const wrongType = new Request("https://example.invalid/api/cv", {
-    method: "POST", headers: { "content-type": "application/json" }, body: "{}"
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}"
   });
+
   const rejected = await readLimitedFormData(wrongType, 1024);
   assert.equal(rejected.ok, false);
   if (!rejected.ok) assert.equal(rejected.status, 415);
 });
-
 
 import { JoobleNigeriaAdapter } from "../src/lib/jobs/sources/jooble-ng.ts";
 

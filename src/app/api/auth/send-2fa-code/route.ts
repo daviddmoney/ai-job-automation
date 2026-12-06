@@ -10,7 +10,12 @@ import { consumeRateLimit, identifierRateLimitKey, requestRateLimitKey } from "@
 
 export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
-  if (!isSameOriginRequest(request)) return NextResponse.json({ message: "Request rejected." }, { status: 403 });
+  const sameOrigin = isSameOriginRequest(request);
+
+  if (!sameOrigin) {
+    return NextResponse.json({ message: "Request rejected." }, { status: 403 });
+  }
+
   const body = await readLimitedJson(request, 8 * 1024);
   if (!body.ok) return NextResponse.json({ message: body.message }, { status: body.status });
   const parsed = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(256) }).safeParse(body.data);

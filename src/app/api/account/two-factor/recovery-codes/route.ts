@@ -43,6 +43,7 @@ export async function POST(request: NextRequest) {
       const changed = await tx.user.updateMany({
         where: {
           id: user.id,
+          sessionVersion: user.sessionVersion,
           twoFactorEnabled: true,
           twoFactorMethod: "TOTP",
           twoFactorSecretCipher: user.twoFactorSecretCipher,

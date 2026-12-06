@@ -44,6 +44,7 @@ enum JobSyncTaskStatus {
 
 model User {
   id                          String              @id @default(cuid())
+  clerkUserId                 String?             @unique
   name                        String?
   email                       String              @unique
   emailVerified               DateTime?
@@ -95,20 +96,21 @@ model Account {
 }
 
 model Session {
-  sessionToken String   @unique
+  sessionToken String
   userId       String
   expires      DateTime
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@id([sessionToken])
   @@index([userId])
 }
 
 model VerificationToken {
   identifier String
-  token      String   @unique
+  token      String
   expires    DateTime
 
-  @@unique([identifier, token])
+  @@id([identifier, token])
 }
 
 model CvDocument {

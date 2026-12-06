@@ -62,3 +62,40 @@ test("same-origin auth POSTs require HTTPS in production and exact origin matchi
     else process.env.NODE_ENV = previous;
   }
 });
+
+test("same-origin auth POSTs support the Codespaces development proxy", () => {
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = "development";
+
+  try {
+    const codespacesRequest = new Request(
+      "https://public-codespace.example.test/api/auth",
+      {
+        method: "POST",
+        headers: {
+          host: "localhost:3000",
+          origin: "http://localhost:3000",
+          "x-forwarded-host": "public-codespace.example.test",
+          "x-forwarded-proto": "https",
+        },
+      }
+    );
+
+    const foreignRequest = new Request(
+      "https://public-codespace.example.test/api/auth",
+      {
+        method: "POST",
+        headers: {
+          host: "localhost:3000",
+          origin: "http://attacker.example",
+        },
+      }
+    );
+
+    assert.equal(isSameOriginRequest(codespacesRequest), true);
+    assert.equal(isSameOriginRequest(foreignRequest), false);
+  } finally {
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  }
+});
