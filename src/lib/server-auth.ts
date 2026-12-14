@@ -5,10 +5,10 @@ import { prisma } from "@/lib/prisma";
 /** Resolve identity from the Auth.js session, then read current role from the database. */
 export async function requireUser() {
   const session = await auth();
-  if (!session?.user?.id) redirect("/signin");
-  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { id: true, email: true, role: true, emailVerified: true } });
+  if (!session?.user?.id || !session.sessionId) redirect("/signin");
+  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { id: true, name: true, email: true, role: true, emailVerified: true, sessionVersion: true } });
   if (!user || !user.emailVerified) redirect("/signin");
-  return user;
+  return { ...user, sessionId: session.sessionId };
 }
 
 /** Never rely on a role value submitted by the browser or a potentially stale JWT claim. */

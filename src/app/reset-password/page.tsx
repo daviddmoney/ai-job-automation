@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { parsePasswordResetLink } from "@/lib/password-reset";
 
 export default function ResetPasswordPage() {
   const [email, setEmail] = useState("");
@@ -8,10 +9,20 @@ export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const initialLink = useRef<{ email: string; token: string } | null>(null);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    setEmail(params.get("email") || "");
-    setToken(params.get("token") || "");
+    if (!initialLink.current) {
+      initialLink.current = parsePasswordResetLink(window.location.search, window.location.hash);
+    }
+    setEmail(initialLink.current.email);
+    setToken(initialLink.current.token);
+
+    if (window.location.hash || new URLSearchParams(window.location.search).has("token")) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.hash = "";
+      cleanUrl.searchParams.delete("token");
+      window.history.replaceState(window.history.state, "", cleanUrl.pathname + cleanUrl.search);
+    }
   }, []);
   async function submit(event: React.FormEvent) {
     event.preventDefault();

@@ -1,13 +1,14 @@
 import { requireUser } from "@/lib/server-auth";
 import { prisma } from "@/lib/prisma";
 import ApplicationStatusEditor from "./status-editor";
+import WorkspaceShell from "@/app/workspace-shell";
 
 export const dynamic = "force-dynamic";
 
 export default async function ApplicationsPage() {
   const user = await requireUser();
   const applications = await prisma.application.findMany({ where: { userId: user.id }, include: { jobPosting: true }, orderBy: { updatedAt: "desc" }, take: 100 });
-  return <main className="page-shell">
+  return <WorkspaceShell user={user} active="applications" title="Applications"><div className="page-shell">
     <a href="/dashboard" className="breadcrumb">← Back to your workspace</a>
     <header className="page-heading"><div><span className="eyebrow">APPLICATION COMMAND CENTRE</span><h1>Application tracker</h1></div></header>
     <p style={{ color: "#596579", lineHeight: 1.6 }}>This is your private application history. Adding a job here does not submit an application or contact an employer.</p>
@@ -21,6 +22,6 @@ export default async function ApplicationsPage() {
         {item.jobUrl && <p><a href={item.jobUrl} target="_blank" rel="noopener noreferrer" style={{ color: "#24458b", fontWeight: 700 }}>Open job application page ↗</a></p>}
       </article>)}
     </section>}
-  </main>;
+  </div></WorkspaceShell>;
 }
 const card = { background: "white", border: "1px solid #e5e9f0", borderRadius: 14, padding: 20 };

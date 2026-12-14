@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { isSessionVersionCurrent } from "../src/lib/session-security.ts";
 import { isVerifiedGoogleEmail } from "../src/lib/oauth-security.ts";
 import { requireAuthenticatedUser, requireStaff } from "../src/lib/authorization.ts";
-import { passwordResetTokenDigest } from "../src/lib/password-reset.ts";
+import { createPasswordResetUrl, parsePasswordResetLink, passwordResetTokenDigest } from "../src/lib/password-reset.ts";
 import { isSameOriginRequest } from "../src/lib/request-security.ts";
 
 test("session versions revoke missing, stale and malformed JWT claims", () => {
@@ -36,6 +36,20 @@ test("password reset tokens are HMAC-keyed and token-specific", () => {
     if (previous === undefined) delete process.env.AUTH_SECRET;
     else process.env.AUTH_SECRET = previous;
   }
+});
+
+test("password-reset secrets stay in the fragment instead of the request URL", () => {
+  const resetUrl = new URL(createPasswordResetUrl("https://app.example.test", "user@example.test", "opaque-token"));
+  assert.equal(resetUrl.search, "");
+  assert.equal(resetUrl.hash, "#email=user%40example.test&token=opaque-token");
+  assert.deepEqual(parsePasswordResetLink(resetUrl.search, resetUrl.hash), {
+    email: "user@example.test",
+    token: "opaque-token"
+  });
+  assert.deepEqual(parsePasswordResetLink("?email=old%40example.test&token=legacy-token", ""), {
+    email: "old@example.test",
+    token: "legacy-token"
+  });
 });
 
 test("same-origin auth POSTs require HTTPS in production and exact origin matching", () => {

@@ -1,9 +1,9 @@
 import { randomInt } from "node:crypto";
 import { hash } from "argon2";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
-import { sendVerificationCode } from "@/lib/email";
-import { consumeEmailVerificationCode, emailVerificationCodeDigest, issueEmailVerificationCode } from "@/lib/email-verification";
+import { prisma } from "./prisma.ts";
+import { sendEmailVerifiedNotice, sendVerificationCode } from "./email.ts";
+import { consumeEmailVerificationCode, emailVerificationCodeDigest, issueEmailVerificationCode } from "./email-verification.ts";
 
 const registrationSchema = z.object({
   name: z.string().trim().min(2).max(80),
@@ -67,7 +67,7 @@ export async function registerAccount(input: unknown) {
     });
     return { ok: false as const, status: 503, message: "Your account details were saved, but email delivery is not configured or is temporarily unavailable. Please contact the site administrator before trying again." };
   }
-  return { ok: true as const, message: "Verification code sent. Check your email; the code expires in 10 minutes." };
+  return { ok: true as const, message: "Verification code sent. Check your email; the code expires in 5 minutes." };
 }
 
 export async function verifyAccountEmail(input: unknown) {
@@ -84,9 +84,16 @@ export async function verifyAccountEmail(input: unknown) {
   const suppliedDigest = emailVerificationCodeDigest(parsed.data.code, email);
   const verified = await consumeEmailVerificationCode(prisma, email, suppliedDigest);
 
-  return verified
-    ? { ok: true as const, message: "Email verified. You can now sign in." }
-    : { ok: false as const, status: 400, message: "The code is invalid or expired. Request a new code." };
+  if (!verified) {
+    return { ok: false as const, status: 400, message: "The code is invalid or expired. Request a new code." };
+  }
+
+  try {
+    await sendEmailVerifiedNotice(email);
+    return { ok: true as const, message: "Your email has been successfully verified. A confirmation email was sent, and you can now sign in." };
+  } catch {
+    return { ok: true as const, message: "Your email has been successfully verified, but a confirmation email could not be sent. You can now sign in." };
+  }
 }
 
 export async function resendAccountVerification(input: unknown) {

@@ -1,11 +1,15 @@
 import { requireUser } from "@/lib/server-auth";
+import WorkspaceShell from "@/app/workspace-shell";
 import JobPreferencesForm from "./preferences-form";
+
 export default async function JobPreferencesPage() {
- await requireUser();
- return <main style={{ maxWidth: 900, margin: "0 auto", padding: "48px 24px" }}>
-  <a href="/dashboard" style={{ color: "#3657a7" }}>← Dashboard</a>
-  <h1 style={{ fontSize: 34 }}>Job and language preferences</h1>
-  <p style={{ color: "#596579", lineHeight: 1.7 }}>Choose where you want to work and which languages you prefer. These settings are private to your account and can be changed at any time.</p>
-  <JobPreferencesForm />
- </main>;
+ const user = await requireUser();
+ return <WorkspaceShell user={user} active="settings.job-preferences" title="Job Preferences">
+  <div className="settings-content">
+   <a className="breadcrumb" href="/settings">← Settings</a>
+   <h2>Job Preferences</h2>
+   <p>Choose the job titles, industries, locations and work arrangements you want to see. These preferences stay private to your account.</p>
+   <JobPreferencesForm section="jobs" />
+  </div>
+ </WorkspaceShell>;
 }

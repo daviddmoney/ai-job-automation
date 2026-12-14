@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { cleanupExpiredRateLimitBuckets, consumeRateLimit } from "../src/lib/rate-limit.ts";
 
@@ -13,6 +15,7 @@ test("rate-limit buckets are cleaned and denials are audited once per window", {
   const expiredKey = `expired-${randomUUID()}`;
   const activeKey = `active-${randomUUID()}`;
   const cleanupKey = `cleanup-${randomUUID()}`;
+  const standaloneKey = `standalone-${randomUUID()}`;
   const denialKey = `denial-${randomUUID()}`;
   const staleEventId = `stale-${randomUUID()}`;
 
@@ -56,8 +59,24 @@ test("rate-limit buckets are cleaned and denials are audited once per window", {
     assert.equal(await prisma.rateLimitBucket.findUnique({ where: { key: cleanupKey } }), null);
     assert.ok(await prisma.rateLimitBucket.findUnique({ where: { key: activeKey } }));
     assert.equal(await prisma.auditEvent.findUnique({ where: { id: staleEventId } }), null);
+
+    await prisma.rateLimitBucket.create({
+      data: { key: standaloneKey, count: 1, resetAt: new Date(Date.now() - 2 * 60 * 60 * 1000) }
+    });
+    const cleanupScript = fileURLToPath(new URL("../scripts/cleanup-rate-limit-buckets.mjs", import.meta.url));
+    const projectRoot = fileURLToPath(new URL("../", import.meta.url));
+    const run = spawnSync(process.execPath, ["--experimental-strip-types", cleanupScript], {
+      cwd: projectRoot,
+      env: process.env,
+      encoding: "utf8",
+      timeout: 30_000
+    });
+    assert.equal(run.error, undefined, run.error?.message);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /"event":"rate_limit_cleanup_complete"/);
+    assert.equal(await prisma.rateLimitBucket.findUnique({ where: { key: standaloneKey } }), null);
   } finally {
-    await prisma.rateLimitBucket.deleteMany({ where: { key: { in: [expiredKey, activeKey, cleanupKey, denialKey] } } });
+    await prisma.rateLimitBucket.deleteMany({ where: { key: { in: [expiredKey, activeKey, cleanupKey, standaloneKey, denialKey] } } });
     await prisma.auditEvent.deleteMany({ where: { resourceId: { in: [denialKey, staleEventId] } } });
     await prisma.$disconnect();
   }

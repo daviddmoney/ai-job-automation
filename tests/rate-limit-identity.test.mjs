@@ -4,6 +4,7 @@ import {
   verifiedClientIp,
   requestIpRateLimitKey,
   requestAccountRateLimitKey,
+  requestRateLimitKey,
   createLoginRateLimitPass,
   hasValidLoginRateLimitPass
 } from "../src/lib/request-identity.ts";
@@ -44,6 +45,10 @@ test("IP and account keys are independent, normalized, and opaque", () => {
     assert.ok(ipKey);
     assert.notEqual(ipKey, accountKey);
     assert.equal(accountKey, requestAccountRateLimitKey("login", "user@example.invalid"));
+    assert.equal(
+      requestRateLimitKey(request, "verify-email", " User@Example.invalid "),
+      requestRateLimitKey(request, "verify-email", "user@example.invalid")
+    );
     assert.equal((ipKey + accountKey).includes("203.0.113.10"), false);
     assert.equal((ipKey + accountKey).includes("user@example.invalid"), false);
   } finally {

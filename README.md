@@ -25,7 +25,7 @@ The server-side translation gateway supports Google Cloud Translation, DeepL, Mi
 See MULTILINGUAL_ARCHITECTURE.md.
 
 ## Email delivery
-Account verification and sign-in codes use a provider-independent HTTP email gateway supporting Resend, Postmark and SendGrid with fallback. Configure a verified EMAIL_FROM address and at least one provider key.
+Account verification and sign-in codes use a provider-independent email gateway supporting Resend, Postmark, SendGrid and Gmail SMTP with fallback. Gmail SMTP is the default first provider and can use a Google App Password without a custom domain; `EMAIL_FROM` is only required for API providers and may be left unset for Gmail.
 
 See EMAIL_DELIVERY.md.
 

@@ -22,12 +22,12 @@ export function emailVerificationCodeDigest(code: string, email: string): string
   return createHmac("sha256", secret).update(`email-verification:v1:${email.trim().toLowerCase()}:${code}`, "utf8").digest("hex");
 }
 
-/** Generate the ten-minute OTP expiry using PostgreSQL's live clock. */
+/** Generate the five-minute OTP expiry using PostgreSQL's live clock. */
 export async function createEmailVerificationExpiry(
   database: VerificationDatabase
 ) {
   const rows = await database.$queryRaw<Array<{ expiresAt: Date }>>`
-    SELECT clock_timestamp() + INTERVAL '10 minutes' AS "expiresAt"
+    SELECT clock_timestamp() + INTERVAL '5 minutes' AS "expiresAt"
   `;
 
   if (rows.length !== 1 || !(rows[0].expiresAt instanceof Date)) {
@@ -52,17 +52,17 @@ export async function consumeEmailVerificationCode(
     )
     UPDATE "User" AS account
     SET
-      "emailVerified" = verification_time.now,
-      "emailVerificationCodeHash" = NULL,
-      "emailVerificationExpiresAt" = NULL,
-      "emailVerificationAttempts" = 0,
-      "updatedAt" = clock_timestamp()
+      "emailVerified" = (verification_time.now AT TIME ZONE 'UTC'),
+"emailVerificationCodeHash" = NULL,
+"emailVerificationExpiresAt" = NULL,
+"emailVerificationAttempts" = 0,
+"updatedAt" = (verification_time.now AT TIME ZONE 'UTC')
     FROM verification_time
     WHERE
       account."email" = ${email}
       AND account."emailVerified" IS NULL
       AND account."emailVerificationCodeHash" = ${suppliedDigest}
-      AND account."emailVerificationExpiresAt" > verification_time.now
+      AND account."emailVerificationExpiresAt" > (verification_time.now AT TIME ZONE 'UTC')
       AND account."emailVerificationAttempts" < 5
     RETURNING account."id"
   `;
@@ -79,14 +79,14 @@ export async function consumeEmailVerificationCode(
     UPDATE "User" AS account
     SET
       "emailVerificationAttempts" = account."emailVerificationAttempts" + 1,
-      "updatedAt" = clock_timestamp()
+      "updatedAt" = (verification_time.now AT TIME ZONE 'UTC')
     FROM verification_time
     WHERE
       account."email" = ${email}
       AND account."emailVerified" IS NULL
       AND account."emailVerificationCodeHash" IS NOT NULL
       AND account."emailVerificationCodeHash" IS DISTINCT FROM ${suppliedDigest}
-      AND account."emailVerificationExpiresAt" > verification_time.now
+      AND account."emailVerificationExpiresAt" > (verification_time.now AT TIME ZONE 'UTC')
       AND account."emailVerificationAttempts" < 5
     RETURNING account."id"
   `;
@@ -109,7 +109,7 @@ export async function issueEmailVerificationCode(
       "name" = COALESCE(${name}, "name"),
       "passwordHash" = COALESCE(${passwordHash}, "passwordHash"),
       "emailVerificationCodeHash" = ${digest},
-      "emailVerificationExpiresAt" = (clock_timestamp() AT TIME ZONE 'UTC') + INTERVAL '10 minutes',
+      "emailVerificationExpiresAt" = (clock_timestamp() AT TIME ZONE 'UTC') + INTERVAL '5 minutes',
       "emailVerificationAttempts" = 0,
       "updatedAt" = (clock_timestamp() AT TIME ZONE 'UTC')
     WHERE "id" = ${userId}

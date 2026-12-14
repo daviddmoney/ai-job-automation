@@ -4,6 +4,7 @@ import { getRecentJobsForPreferences } from "@/lib/jobs/query";
 import SaveJobButton from "./save-job-button";
 import AddToApplicationsButton from "./add-to-applications-button";
 import TranslateJobButton from "./translate-job-button";
+import WorkspaceShell from "@/app/workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function JobsPage() {
     preferredRegions: preferences?.preferredRegions ?? [],
     preferredCities: preferences?.preferredCities ?? [],
     preferredWorkModes: preferences?.preferredWorkModes ?? [],
+    preferredJobTitles: preferences?.preferredJobTitles ?? [],
     employmentTypes: preferences?.employmentTypes ?? [],
     jobCategories: preferences?.jobCategories ?? [],
     worldwideSearch: preferences?.worldwideSearch ?? true
@@ -27,7 +29,7 @@ export default async function JobsPage() {
   }) : [];
   const savedIds = new Set(saved.map(item => item.jobPostingId));
 
-  return <main className="page-shell">
+  return <WorkspaceShell user={user} active="jobs" title="Find Jobs"><div className="page-shell">
     <a href="/dashboard" className="breadcrumb">← Back to your workspace</a>
     <header className="page-heading">
       <div><span className="eyebrow">GLOBAL OPPORTUNITY RADAR</span><h1>Find your next opportunity.</h1>
@@ -54,5 +56,5 @@ export default async function JobsPage() {
           {job.applicationUrl && <a href={job.applicationUrl} target="_blank" rel="noopener noreferrer" style={{fontSize:12,fontWeight:700}}>View original application page ↗</a>}
         </article>)}
       </section>}
-  </main>;
+  </div></WorkspaceShell>;
 }

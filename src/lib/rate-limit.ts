@@ -19,14 +19,14 @@ export type RateLimitDecision = {
 };
 
 let callsSinceCleanup = 0;
-const CLEANUP_EVERY_CALLS = 100;
-const CLEANUP_BATCH_SIZE = 500;
+export const RATE_LIMIT_OPPORTUNISTIC_CLEANUP_EVERY_CHECKS = 100;
+export const RATE_LIMIT_CLEANUP_BATCH_SIZE = 500;
 
 /**
  * Delete expired rate-limit buckets in bounded batches.
  * Keep a one-hour grace period and retain rate-limit audit events for 90 days.
  */
-export async function cleanupExpiredRateLimitBuckets(batchSize = CLEANUP_BATCH_SIZE) {
+export async function cleanupExpiredRateLimitBuckets(batchSize = RATE_LIMIT_CLEANUP_BATCH_SIZE) {
   const bucketRows = await prisma.$queryRaw<Array<{ deleted: number }>>`
     WITH expired AS (
       SELECT "key"
@@ -102,7 +102,10 @@ export async function consumeRateLimitWithInfo(
       END
     RETURNING
       "count",
-      GREATEST(1, CEIL(EXTRACT(EPOCH FROM ("resetAt" - (SELECT now FROM db_clock)))))::int AS "retryAfterSeconds"
+      LEAST(
+        ${windowSeconds},
+        GREATEST(1, CEIL(EXTRACT(EPOCH FROM ("resetAt" - (SELECT now FROM db_clock)))))
+      )::int AS "retryAfterSeconds"
   `;
 
   const row = rows[0];
@@ -135,7 +138,7 @@ export async function consumeRateLimitWithInfo(
   }
 
   callsSinceCleanup += 1;
-  if (callsSinceCleanup >= CLEANUP_EVERY_CALLS) {
+  if (callsSinceCleanup >= RATE_LIMIT_OPPORTUNISTIC_CLEANUP_EVERY_CHECKS) {
     callsSinceCleanup = 0;
     try {
       await cleanupExpiredRateLimitBuckets();
@@ -150,7 +153,10 @@ export async function consumeRateLimitWithInfo(
 
   return {
     allowed: (row?.count ?? limit + 1) <= limit,
-    retryAfterSeconds: Math.max(1, row?.retryAfterSeconds ?? windowSeconds)
+    retryAfterSeconds: Math.min(
+      windowSeconds,
+      Math.max(1, row?.retryAfterSeconds ?? windowSeconds)
+    )
   };
 }
 

@@ -11,6 +11,7 @@ const schema = z.object({
  preferredRegions: z.array(z.string().trim().min(2).max(100)).max(200).optional(),
  preferredCities: z.array(z.string().trim().min(2).max(100)).max(200).optional(),
  preferredWorkModes: z.array(z.enum(["ONSITE", "HYBRID", "REMOTE", "FLEXIBLE"])).max(4).optional(),
+ preferredJobTitles: z.array(z.string().trim().min(2).max(100)).max(100).optional(),
  employmentTypes: z.array(z.string().trim().min(2).max(80)).max(30).optional(),
  jobCategories: z.array(z.string().trim().min(2).max(100)).max(100).optional(),
  interfaceLanguage: language.optional(), nativeLanguage: language.nullable().optional(),

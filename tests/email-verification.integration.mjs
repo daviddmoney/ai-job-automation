@@ -23,7 +23,7 @@ test("PostgreSQL serializes concurrent OTP consumption and enforces expiry/attem
       data: {
         email,
         emailVerificationCodeHash: validDigest,
-        emailVerificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000)
+        emailVerificationExpiresAt: new Date(Date.now() + 5 * 60 * 1000)
       }
     });
 
@@ -51,14 +51,14 @@ test("PostgreSQL serializes concurrent OTP consumption and enforces expiry/attem
       data: {
         email: resendEmail,
         emailVerificationCodeHash: oldDigest,
-        emailVerificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000)
+        emailVerificationExpiresAt: new Date(Date.now() + 5 * 60 * 1000)
       }
     });
     await prisma.user.updateMany({
       where: { email: resendEmail, emailVerified: null },
       data: {
         emailVerificationCodeHash: newDigest,
-        emailVerificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        emailVerificationExpiresAt: new Date(Date.now() + 5 * 60 * 1000),
         emailVerificationAttempts: 0
       }
     });
@@ -70,7 +70,7 @@ test("PostgreSQL serializes concurrent OTP consumption and enforces expiry/attem
       data: {
         email: attemptsEmail,
         emailVerificationCodeHash: emailVerificationCodeDigest(validCode, attemptsEmail),
-        emailVerificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000)
+        emailVerificationExpiresAt: new Date(Date.now() + 5 * 60 * 1000)
       }
     });
     await Promise.all(Array.from({ length: 12 }, () =>
@@ -96,7 +96,7 @@ test("email verification OTP issuance uses the PostgreSQL clock", {
     const [clock] = await prisma.$queryRaw`SELECT (clock_timestamp() AT TIME ZONE 'UTC') AS "now"`;
     const issued = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     const remaining = issued.emailVerificationExpiresAt.getTime() - new Date(clock.now).getTime();
-    assert.ok(remaining > 9 * 60 * 1000 && remaining <= 10 * 60 * 1000);
+    assert.ok(remaining > 4 * 60 * 1000 && remaining <= 5 * 60 * 1000);
   } finally {
     await prisma.user.deleteMany({ where: { email } });
     await prisma.$disconnect();

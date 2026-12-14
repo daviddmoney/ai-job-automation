@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { consumeRateLimit, requestRateLimitKey } from "@/lib/rate-limit";
+import { getRateLimitMonitoringSnapshot } from "@/lib/security-monitoring";
 
 export const runtime = "nodejs";
 
@@ -26,19 +27,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ message: "Security monitoring is temporarily unavailable." }, { status: 503 });
   }
 
-  const now = new Date();
-  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
-  const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const [totalBuckets, expiredBuckets, deniedLastHour, deniedLast24Hours] = await Promise.all([
-    prisma.rateLimitBucket.count(),
-    prisma.rateLimitBucket.count({ where: { resetAt: { lte: now } } }),
-    prisma.auditEvent.count({ where: { action: "RATE_LIMIT_DENIED", createdAt: { gte: oneHourAgo } } }),
-    prisma.auditEvent.count({ where: { action: "RATE_LIMIT_DENIED", createdAt: { gte: oneDayAgo } } })
-  ]);
-
-  return NextResponse.json({
-    generatedAt: now.toISOString(),
-    rateLimits: { totalBuckets, expiredBuckets, deniedLastHour, deniedLast24Hours },
-    retention: { rateLimitDenialEventsDays: 90, cleanup: "opportunistic every 100 rate-limit checks; manual cron script also available" }
-  });
+  return NextResponse.json(await getRateLimitMonitoringSnapshot());
 }

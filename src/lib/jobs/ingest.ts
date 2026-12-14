@@ -99,15 +99,15 @@ export async function ingestJobWithLease(input: unknown, lease: LeaseFence, opti
     `;
     if (locked.length !== 1) throw new Error("JobSyncLeaseLost");
 
-    // This separate statement runs after the row lock is held. Use the
-    // wall-clock timestamp, not the transaction-start timestamp.
+    // Prisma stores DateTime columns as timezone-naive UTC timestamps. Convert
+    // the wall clock to the same representation before checking lease expiry.
     const owned = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT "id"
       FROM "JobSyncTask"
       WHERE "id" = ${lease.taskId}
         AND "status" = 'PROCESSING'
         AND "lockToken" = ${lease.lockToken}
-        AND "lockExpiresAt" > clock_timestamp()
+        AND "lockExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC')
     `;
     if (owned.length !== 1) throw new Error("JobSyncLeaseLost");
 

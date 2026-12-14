@@ -19,11 +19,11 @@ async function withUser(run, { digest = "correct-digest", expiresAt, attempts = 
 }
 async function reload(id) { return prisma.user.findUniqueOrThrow({ where: { id } }); }
 
-test("1. PostgreSQL issues a ten-minute OTP expiry which can be consumed before expiry", async () => withUser(async ({ user, consume }) => {
+test("1. PostgreSQL issues a five-minute OTP expiry which can be consumed before expiry", async () => withUser(async ({ user, consume }) => {
   const [clock] = await prisma.$queryRaw`SELECT clock_timestamp() AS now`;
   const row = await reload(user.id);
   assert.ok(row.emailVerificationExpiresAt > clock.now);
-  assert.ok(row.emailVerificationExpiresAt <= new Date(clock.now.getTime() + 10 * 60_000));
+  assert.ok(row.emailVerificationExpiresAt <= new Date(clock.now.getTime() + 5 * 60_000));
   assert.equal(await consume(), true);
   const consumed = await reload(user.id);
   assert.ok(consumed.emailVerified); assert.equal(consumed.emailVerificationCodeHash, null);
@@ -68,7 +68,7 @@ test("8. resend issues a fresh PostgreSQL-clock expiry and invalidates the old O
   }});
   const [clock] = await prisma.$queryRaw`SELECT clock_timestamp() AS now`;
   assert.ok(newExpiry > clock.now);
-  assert.ok(newExpiry <= new Date(clock.now.getTime() + 10 * 60_000));
+  assert.ok(newExpiry <= new Date(clock.now.getTime() + 5 * 60_000));
   assert.equal(await consume("old-digest"), false);
   assert.equal(await consume("new-digest"), true);
   assert.ok((await reload(user.id)).emailVerified);

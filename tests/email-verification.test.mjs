@@ -13,25 +13,27 @@ class MemoryDatabase {
     const sql = strings.join("?");
     this.queries.push(sql);
     if (this.failOnCall === this.calls) throw new Error("simulated database failure");
-    if (sql.includes("INTERVAL '10 minutes'")) {
+    if (sql.includes("INTERVAL '5 minutes'")) {
       assert.match(sql, /clock_timestamp\(\)/);
-      return [{ expiresAt: new Date(Date.now() + 10 * 60_000) }];
+      return [{ expiresAt: new Date(Date.now() + 5 * 60_000) }];
     }
     assert.match(sql, /clock_timestamp\(\)/, "expiry and verification timestamps must use PostgreSQL's live clock");
     const s = this.state;
     const email = values[0];
     const digest = values[1];
     assert.equal(email, s.email);
-    if (sql.includes('SET\n      "emailVerified" = verification_time.now')) {
-      if (s.emailVerified !== null || s.emailVerificationCodeHash !== digest
-        || !(s.emailVerificationExpiresAt instanceof Date) || s.emailVerificationExpiresAt <= this.now()
-        || s.emailVerificationAttempts >= 5) return [];
-      s.emailVerified = new Date();
-      s.emailVerificationCodeHash = null;
-      s.emailVerificationExpiresAt = null;
-      s.emailVerificationAttempts = 0;
-      return [{ id: "user-1" }];
-    }
+    if (sql.includes('"emailVerified" = (verification_time.now AT TIME ZONE \'UTC\')')) {
+  if (s.emailVerified !== null || s.emailVerificationCodeHash !== digest
+    || !(s.emailVerificationExpiresAt instanceof Date) || s.emailVerificationExpiresAt <= this.now()
+    || s.emailVerificationAttempts >= 5) return [];
+
+  s.emailVerified = new Date();
+  s.emailVerificationCodeHash = null;
+  s.emailVerificationExpiresAt = null;
+  s.emailVerificationAttempts = 0;
+
+  return [{ id: "user-1" }];
+}
     if (s.emailVerified === null && s.emailVerificationCodeHash !== digest
       && s.emailVerificationExpiresAt instanceof Date && s.emailVerificationExpiresAt > this.now()
       && s.emailVerificationAttempts < 5) {
@@ -42,11 +44,11 @@ class MemoryDatabase {
 }
 const consume = (database, digest = "correct") => consumeEmailVerificationCode(database, "otp@example.invalid", digest);
 
-test("PostgreSQL generates the ten-minute expiry expression", async () => {
+test("PostgreSQL generates the five-minute expiry expression", async () => {
   const database = new MemoryDatabase();
   const expiresAt = await createEmailVerificationExpiry(database);
   assert.ok(expiresAt instanceof Date);
-  assert.match(database.queries[0], /clock_timestamp\(\) \+ INTERVAL '10 minutes'/);
+  assert.match(database.queries[0], /clock_timestamp\(\) \+ INTERVAL '5 minutes'/);
 });
 test("1. valid, unexpired OTP verifies and is consumed using the database clock", async () => {
   const database = new MemoryDatabase();
@@ -55,7 +57,7 @@ test("1. valid, unexpired OTP verifies and is consumed using the database clock"
   assert.equal(database.state.emailVerificationAttempts, 0);
 });
 test("2. expired OTP is rejected using PostgreSQL live time", async () => {
-  const database = new MemoryDatabase({ expiresAt: new Date(Date.now() - 11 * 60_000) });
+  const database = new MemoryDatabase({ expiresAt: new Date(Date.now() - 6 * 60_000) });
   assert.equal(await consume(database), false); assert.equal(database.state.emailVerified, null);
   assert.equal(database.state.emailVerificationAttempts, 0);
   assert.equal(database.queries.length, 2);

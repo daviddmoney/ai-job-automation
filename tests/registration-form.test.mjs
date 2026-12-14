@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 
 const page = await readFile(new URL("../src/app/register/page.tsx", import.meta.url), "utf8");
 const verifyPage = await readFile(new URL("../src/app/verify-email/page.tsx", import.meta.url), "utf8");
+const globalStyles = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
+const signInAction = await readFile(new URL("../src/app/signin/actions.ts", import.meta.url), "utf8");
 
 test("registration form uses an explicit submit handler, not a resetting form action", () => {
   assert.match(page, /<form\s+onSubmit=\{handleSubmit\}/);
@@ -24,6 +26,19 @@ test("registration UI respects rate-limit retry guidance without changing server
   assert.match(page, /response\.headers\.get\("Retry-After"\)/);
   assert.match(page, /credentials: "same-origin"/);
   assert.match(page, /cache: "no-store"/);
+});
+
+test("registration success guides users through verification and into sign-in", () => {
+  assert.match(page, /Continue to email verification/);
+  assert.match(page, /sign in to open your dashboard/);
+  assert.match(verifyPage, /Continue to sign in and open your dashboard/);
+  assert.match(signInAction, /redirectTo: "\/dashboard"/);
+});
+
+test("verification continuation links use bold, high-contrast text on both pages", () => {
+  assert.match(page, /className="button button-primary verification-continue"/);
+  assert.match(verifyPage, /className="button button-primary verification-continue"/);
+  assert.match(globalStyles, /\.button\.button-primary\.verification-continue\s*\{\s*color:#0b1020!important;\s*font-weight:800;/);
 });
 
 test("email verification and resend forms do not use resetting form actions", () => {

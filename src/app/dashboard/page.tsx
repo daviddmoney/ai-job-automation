@@ -1,34 +1,9 @@
 import { requireUser } from "@/lib/server-auth";
-
-const navigation = [
-  { href: "/dashboard", icon: "⌂", label: "Overview" },
-  { href: "/jobs", icon: "⌕", label: "Discover jobs" },
-  { href: "/saved-jobs", icon: "♡", label: "Saved opportunities" },
-  { href: "/applications", icon: "▤", label: "My applications" },
-  { href: "/settings/job-preferences", icon: "◎", label: "Career preferences" },
-  { href: "/settings/email", icon: "✉", label: "CV & Gmail" },
-  { href: "/security/2fa", icon: "◇", label: "Security" }
-];
+import WorkspaceShell from "@/app/workspace-shell";
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const initial = (user.email || "U").slice(0, 1).toUpperCase();
-  return <div className="app-shell">
-    <aside className="sidebar">
-      <a className="brand" href="/"><span className="brand-mark">A</span><span>career<span className="gradient-text">/OS</span></span></a>
-      <div className="side-label">Workspace</div>
-      <nav className="side-nav" aria-label="Workspace navigation">
-        {navigation.map((item, index) => <a href={item.href} className={index === 0 ? "active" : undefined} key={item.href}><span className="nav-icon" aria-hidden="true">{item.icon}</span>{item.label}</a>)}
-        {user.role === "STAFF" && <><div className="side-label">Administration</div><a href="/admin"><span className="nav-icon" aria-hidden="true">⚙</span>Staff workspace</a></>}
-      </nav>
-      <div className="sidebar-bottom">Your career workspace<br/><span style={{color:"var(--muted-2)"}}>Private to your account</span></div>
-    </aside>
-    <main className="workspace">
-      <header className="workspace-top">
-        <div><p>YOUR CAREER WORKSPACE</p><h1>Overview</h1></div>
-        <div className="avatar" aria-label="Signed-in account">{initial}</div>
-      </header>
-
+  return <WorkspaceShell user={user} active="dashboard">
       <section className="welcome-panel">
         <span className="eyebrow"><span className="pulse"/> YOUR NEXT MOVE STARTS HERE</span>
         <h2 style={{marginTop:17}}>Welcome to your career command centre.</h2>
@@ -58,6 +33,5 @@ export default async function DashboardPage() {
           <div style={{marginTop:20,paddingTop:16,borderTop:"1px solid var(--line)"}}><span style={{color:"var(--muted)",fontSize:10}}>SIGNED IN ACCOUNT</span><p style={{fontSize:12,overflowWrap:"anywhere"}}>{user.email}</p></div>
         </aside>
       </div>
-    </main>
-  </div>;
+  </WorkspaceShell>;
 }

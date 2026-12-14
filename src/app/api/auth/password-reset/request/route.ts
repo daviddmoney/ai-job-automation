@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { isSameOriginRequest } from "@/lib/request-security";
 import { readLimitedJson } from "@/lib/request-body";
 import { consumeRateLimit, identifierRateLimitKey, requestRateLimitKey } from "@/lib/rate-limit";
-import { passwordResetTokenDigest } from "@/lib/password-reset";
+import { createPasswordResetUrl, passwordResetTokenDigest } from "@/lib/password-reset";
 import { sendPasswordResetLink } from "@/lib/email";
 
 export const runtime = "nodejs";
@@ -45,10 +45,7 @@ export async function POST(request: Request) {
     });
     try {
       const baseUrl = process.env.AUTH_URL || new URL(request.url).origin;
-      const url = new URL("/reset-password", baseUrl);
-      url.searchParams.set("email", email);
-      url.searchParams.set("token", rawToken);
-      await sendPasswordResetLink(user.email, url.toString());
+      await sendPasswordResetLink(user.email, createPasswordResetUrl(baseUrl, email, rawToken));
     } catch {
       await prisma.verificationToken.deleteMany({ where: { identifier, token: digest } });
       console.error(JSON.stringify({ event: "password_reset_email_delivery_failed" }));

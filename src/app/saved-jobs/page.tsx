@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/server-auth";
 import { prisma } from "@/lib/prisma";
 import SaveJobButton from "@/app/jobs/save-job-button";
+import WorkspaceShell from "@/app/workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export default async function SavedJobsPage() {
     orderBy: { createdAt: "desc" },
     take: 100
   });
-  return <main className="page-shell">
+  return <WorkspaceShell user={user} active="saved" title="Saved Jobs"><div className="page-shell">
     <a href="/dashboard" className="breadcrumb">← Back to your workspace</a>
     <header className="page-heading"><div><span className="eyebrow">YOUR SHORTLIST</span><h1>Saved opportunities</h1></div></header>
     <p style={{ color: "#596579" }}>Only you can see the opportunities saved to your account.</p>
@@ -25,6 +26,6 @@ export default async function SavedJobsPage() {
         {item.jobPosting.applicationUrl && <a href={item.jobPosting.applicationUrl} target="_blank" rel="noopener noreferrer" style={{ color: "#24458b", fontWeight: 700 }}>Open application page ↗</a>}
       </article>)}
     </section>}
-  </main>;
+  </div></WorkspaceShell>;
 }
 const card = { background: "white", border: "1px solid #e5e9f0", borderRadius: 14, padding: 20 };

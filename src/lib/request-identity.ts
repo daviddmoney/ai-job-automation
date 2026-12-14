@@ -1,3 +1,4 @@
+
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 
@@ -6,13 +7,31 @@ import { isIP } from "node:net";
  * and injects the matching secret. Arbitrary forwarding headers are ignored.
  */
 export function verifiedClientIp(request: Request) {
+  // Local development only: recognize loopback requests without edge headers.
+  if (process.env.NODE_ENV === "development") {
+    const hostname = new URL(request.url).hostname.toLowerCase();
+
+    if (["localhost", "127.0.0.1", "[::1]", "::1"].includes(hostname)) {
+      return "127.0.0.1";
+    }
+  }
+
+  // Production continues to require authenticated trusted-edge headers.
   const secret = process.env.TRUSTED_PROXY_HEADER_SECRET;
   const supplied = request.headers.get("x-trusted-proxy-token");
   const candidate = request.headers.get("x-verified-client-ip")?.trim();
-  if (!secret || secret.length < 32 || !supplied || !candidate || isIP(candidate) === 0) return null;
+
+  if (!secret || secret.length < 32 || !supplied || !candidate || isIP(candidate) === 0) {
+    return null;
+  }
+
   const expected = Buffer.from(secret);
   const actual = Buffer.from(supplied);
-  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+    return null;
+  }
+
   return candidate.toLowerCase();
 }
 
@@ -75,7 +94,7 @@ export function hasValidLoginRateLimitPass(request: Request, identifier: string)
 /** Backwards-compatible combined key for existing verification/resend routes. */
 export function requestRateLimitKey(request: Request, scope: string, identifier = "") {
   const ip = verifiedClientIp(request) ?? "unverified";
-  return hmacKey(`${scope}:${ip}:${identifier.toLowerCase()}`);
+  return hmacKey(`${scope}:${ip}:${identifier.trim().toLowerCase()}`);
 }
 
 /** Identifier-wide limit shared across IP addresses to stop distributed OTP re-issuance. */

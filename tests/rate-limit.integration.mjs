@@ -9,6 +9,7 @@ import {
   consumeOAuthInitiationEndpointLimit,
   consumeLoginRateLimitPass
 } from "../src/lib/rate-limit.ts";
+import { getRateLimitMonitoringSnapshot } from "../src/lib/security-monitoring.ts";
 import {
   requestAccountRateLimitKey,
   requestIpRateLimitKey,
@@ -35,7 +36,7 @@ test("rate-limit counter enforces its threshold under concurrent requests", asyn
     );
     assert.equal(decisions.filter(result => result.allowed).length, 7);
     assert.equal(decisions.filter(result => !result.allowed).length, 17);
-    assert.ok(decisions.every(result => result.retryAfterSeconds >= 1));
+    assert.ok(decisions.every(result => result.retryAfterSeconds >= 1 && result.retryAfterSeconds <= 60));
 
     // An expired bucket must reset against PostgreSQL's current wall clock.
     await prisma.rateLimitBucket.update({
@@ -44,8 +45,43 @@ test("rate-limit counter enforces its threshold under concurrent requests", asyn
     });
     const afterExpiry = await consumeRateLimitWithInfo(key, 7, 60);
     assert.equal(afterExpiry.allowed, true);
+    assert.ok(afterExpiry.retryAfterSeconds >= 1 && afterExpiry.retryAfterSeconds <= 60);
   } finally {
     await prisma.rateLimitBucket.deleteMany({ where: { key } });
+  }
+});
+
+test("security monitoring reports database-backed bucket and denial metrics", async () => {
+  const activeKey = `monitor-active:${randomUUID()}`;
+  const expiredKey = `monitor-expired:${randomUUID()}`;
+  const eventIds = [randomUUID(), randomUUID()];
+
+  try {
+    const before = await getRateLimitMonitoringSnapshot();
+    await prisma.rateLimitBucket.createMany({
+      data: [
+        { key: activeKey, count: 1, resetAt: new Date(Date.now() + 60 * 60 * 1000) },
+        { key: expiredKey, count: 1, resetAt: new Date(Date.now() - 2 * 60 * 60 * 1000) }
+      ]
+    });
+    await prisma.auditEvent.createMany({
+      data: eventIds.map((id) => ({
+        id,
+        action: "RATE_LIMIT_DENIED",
+        resource: "RateLimitBucket",
+        resourceId: id
+      }))
+    });
+
+    const after = await getRateLimitMonitoringSnapshot();
+    assert.ok(Number.isFinite(Date.parse(after.generatedAt)));
+    assert.ok(after.rateLimits.totalBuckets >= before.rateLimits.totalBuckets + 2);
+    assert.ok(after.rateLimits.expiredBuckets >= before.rateLimits.expiredBuckets + 1);
+    assert.ok(after.rateLimits.deniedLastHour >= before.rateLimits.deniedLastHour + 2);
+    assert.ok(after.rateLimits.deniedLast24Hours >= before.rateLimits.deniedLast24Hours + 2);
+  } finally {
+    await prisma.rateLimitBucket.deleteMany({ where: { key: { in: [activeKey, expiredKey] } } });
+    await prisma.auditEvent.deleteMany({ where: { id: { in: eventIds } } });
   }
 });
 

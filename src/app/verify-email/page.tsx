@@ -1,14 +1,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import OtpCountdown from "../otp-countdown";
 
-type Feedback = { kind: "success" | "error"; message: string } | null;
+type Feedback = { kind: "success" | "verified" | "error"; message: string } | null;
 
 export default function VerifyEmailPage() {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [busy, setBusy] = useState(false);
+  const [codeExpiresAt, setCodeExpiresAt] = useState<number | null>(null);
 
-  async function post(url: string, form: HTMLFormElement, fields: string[]) {
+  async function post(url: string, form: HTMLFormElement, fields: string[], startsCodeTimer = false) {
     setBusy(true);
     setFeedback(null);
     try {
@@ -36,9 +38,11 @@ export default function VerifyEmailPage() {
       }
 
       setFeedback({
-        kind: "success",
+        kind: url === "/api/verify-email" ? "verified" : "success",
         message: data?.message || "Your request was received. Please check your email for further instructions."
       });
+      if (startsCodeTimer) setCodeExpiresAt(Date.now() + 5 * 60 * 1000);
+      else if (url === "/api/verify-email") setCodeExpiresAt(null);
     } catch {
       setFeedback({ kind: "error", message: "We could not reach the verification service. Please try again." });
     } finally {
@@ -55,13 +59,13 @@ export default function VerifyEmailPage() {
   function handleResend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    void post("/api/resend-verification", event.currentTarget, ["email"]);
+    void post("/api/resend-verification", event.currentTarget, ["email"], true);
   }
 
   return <main style={{ maxWidth: 440, margin: "72px auto", padding: 24 }}>
     <a href="/" style={{ color: "#3657a7", fontWeight: 700 }}>AI Job Automation</a>
     <h1 style={{ fontSize: 32 }}>Verify your email</h1>
-    <p style={{ color: "#596579", lineHeight: 1.6 }}>Enter the six-digit code sent to your email address. Codes expire after 10 minutes.</p>
+    <p style={{ color: "#596579", lineHeight: 1.6 }}>Enter the six-digit code sent to your email address. Codes expire after five minutes.</p>
     <form onSubmit={handleVerify} aria-busy={busy} style={{ display: "grid", gap: 14, marginTop: 24 }}>
       <label style={{ display: "grid", gap: 6 }}>Email<input name="email" type="email" required maxLength={254} autoComplete="email" disabled={busy} style={field} /></label>
       <label style={{ display: "grid", gap: 6 }}>Six-digit code<input name="code" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required disabled={busy} style={field} /></label>
@@ -71,8 +75,12 @@ export default function VerifyEmailPage() {
       <label style={{ display: "grid", gap: 6 }}>Email to resend code<input name="email" type="email" required maxLength={254} autoComplete="email" disabled={busy} style={field} /></label>
       <button type="submit" disabled={busy} style={secondary}>{busy ? "Please wait…" : "Resend verification code"}</button>
     </form>
-    {feedback && <p role={feedback.kind === "error" ? "alert" : "status"} aria-live="polite" aria-atomic="true" style={{ marginTop: 18, lineHeight: 1.6, color: feedback.kind === "error" ? "#b42318" : "#176b3a" }}>{feedback.message}</p>}
-    <p style={{ marginTop: 20 }}><a href="/signin" style={{ color: "#3657a7" }}>Return to sign in</a></p>
+    <OtpCountdown expiresAt={codeExpiresAt} label="If a verification code was sent, it expires in" expiredMessage="The verification code may have expired. Request a new code."/>
+    {feedback && <div role={feedback.kind === "error" ? "alert" : "status"} aria-live="polite" aria-atomic="true" style={{ marginTop: 18, lineHeight: 1.6, color: feedback.kind === "error" ? "#b42318" : "#176b3a" }}>
+      <p>{feedback.message}</p>
+      {feedback.kind === "verified" && <a className="button button-primary verification-continue" href="/signin">Continue to sign in and open your dashboard <span aria-hidden="true">→</span></a>}
+    </div>}
+    {feedback?.kind !== "verified" && <p style={{ marginTop: 20 }}><a href="/signin" style={{ color: "#3657a7" }}>Return to sign in</a></p>}
   </main>;
 }
 

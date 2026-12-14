@@ -1,4 +1,6 @@
-type EmailProvider = "resend" | "postmark" | "sendgrid";
+import nodemailer from "nodemailer";
+
+type EmailProvider = "resend" | "postmark" | "sendgrid" | "gmail";
 interface EmailMessage { from: string; to: string; subject: string; text: string; html: string; }
 const timeout = () => AbortSignal.timeout(15000);
 
@@ -45,17 +47,51 @@ async function sendSendGrid(message: EmailMessage) {
  });
  if (!response.ok) throw await providerFailure(response, "sendgrid");
 }
-const senders: Record<EmailProvider, (message: EmailMessage) => Promise<void>> = { resend: sendResend, postmark: sendPostmark, sendgrid: sendSendGrid };
+async function sendGmail(message: EmailMessage) {
+ const user = process.env.GMAIL_SMTP_USER?.trim();
+ const password = process.env.GMAIL_SMTP_APP_PASSWORD?.replace(/\s/g, "");
+ if (!user || !password) throw new Error("GMAIL_SMTP_NOT_CONFIGURED");
+ const transport = nodemailer.createTransport({
+  host: "smtp.gmail.com",
+  port: 465,
+  secure: true,
+  auth: { user, pass: password },
+  connectionTimeout: 15000,
+  greetingTimeout: 15000,
+  socketTimeout: 15000
+ });
+ try {
+  await transport.sendMail({
+   from: message.from,
+   to: message.to,
+   subject: message.subject,
+   text: message.text,
+   html: message.html
+  });
+ } finally {
+  transport.close();
+ }
+}
+const senders: Record<EmailProvider, (message: EmailMessage) => Promise<void>> = {
+ resend: sendResend,
+ postmark: sendPostmark,
+ sendgrid: sendSendGrid,
+ gmail: sendGmail
+};
 function configured(provider: EmailProvider) {
- return provider === "resend" ? Boolean(process.env.RESEND_API_KEY) : provider === "postmark" ? Boolean(process.env.POSTMARK_SERVER_TOKEN) : Boolean(process.env.SENDGRID_API_KEY);
+ if (provider === "resend") return Boolean(process.env.RESEND_API_KEY);
+ if (provider === "postmark") return Boolean(process.env.POSTMARK_SERVER_TOKEN);
+ if (provider === "sendgrid") return Boolean(process.env.SENDGRID_API_KEY);
+ return Boolean(process.env.GMAIL_SMTP_USER?.trim() && process.env.GMAIL_SMTP_APP_PASSWORD?.replace(/\s/g, ""));
 }
 async function sendEmail(message: Omit<EmailMessage, "from">) {
- const from = process.env.EMAIL_FROM;
- if (!from) throw new Error("EMAIL_DELIVERY_NOT_CONFIGURED");
- const order = (process.env.EMAIL_PROVIDER_ORDER || "resend,postmark,sendgrid").split(",").map(x => x.trim().toLowerCase()).filter((x): x is EmailProvider => ["resend","postmark","sendgrid"].includes(x));
+ const order = (process.env.EMAIL_PROVIDER_ORDER || "gmail,resend,postmark,sendgrid").split(",").map(x => x.trim().toLowerCase()).filter((x): x is EmailProvider => ["resend","postmark","sendgrid","gmail"].includes(x));
  const tried: string[] = [];
+ let missingSender = false;
  for (const provider of [...new Set(order)]) {
   if (!configured(provider)) continue;
+  const from = process.env.EMAIL_FROM?.trim() || (provider === "gmail" ? process.env.GMAIL_SMTP_USER?.trim() : undefined);
+  if (!from) { missingSender = true; continue; }
   tried.push(provider);
   try { await senders[provider]({ ...message, from }); return; }
   catch (error) {
@@ -68,12 +104,18 @@ async function sendEmail(message: Omit<EmailMessage, "from">) {
    });
   }
  }
+ if (!tried.length && missingSender) throw new Error("EMAIL_FROM_NOT_CONFIGURED");
  throw new Error(tried.length ? "EMAIL_PROVIDERS_UNAVAILABLE" : "EMAIL_DELIVERY_NOT_CONFIGURED");
 }
 export async function sendVerificationCode(to: string, code: string) {
  await sendEmail({ to, subject: "Verify your AI Job Automation account",
-  text: "Your verification code is " + code + ". It expires in 10 minutes. If you did not request this, ignore this email.",
-  html: "<p>Your AI Job Automation verification code is:</p><p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">" + code + "</p><p>This code expires in 10 minutes.</p>" });
+  text: "Your verification code is " + code + ". It expires in 5 minutes. If you did not request this, ignore this email.",
+  html: "<p>Your AI Job Automation verification code is:</p><p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">" + code + "</p><p>This code expires in 5 minutes.</p>" });
+}
+export async function sendEmailVerifiedNotice(to: string) {
+ await sendEmail({ to, subject: "Your email has been verified",
+  text: "Your email address has been successfully verified for your AI Job Automation account. You can now sign in. If you did not verify this email address, contact support.",
+  html: "<p>Your email address has been successfully verified for your AI Job Automation account.</p><p>You can now sign in.</p><p>If you did not verify this email address, contact support.</p>" });
 }
 export async function sendSecondFactorCode(to: string, code: string) {
  await sendEmail({ to, subject: "Your AI Job Automation sign-in code",
@@ -82,13 +124,25 @@ export async function sendSecondFactorCode(to: string, code: string) {
 }
 
 export async function sendAccountRecoveryCode(to: string, code: string) {
- await sendEmail({ to, subject: "Your AI Job Automation account recovery code",
-  text: "Your account recovery code is " + code + ". It expires in 10 minutes. If you did not request this, secure your email account and contact support.",
-  html: "<p>Your account recovery code is:</p><p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">" + code + "</p><p>This code expires in 10 minutes.</p>" });
+  await sendEmail({
+    to,
+    subject: "Your AI Job Automation account recovery code",
+    text: "Your account recovery code is " + code + ". It expires in 10 minutes. If you did not request this, secure your email account and contact support.",
+    html: "<p>Your account recovery code is:</p><p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">" + code + "</p><p>This code expires in 10 minutes.</p>"
+  });
 }
 
 export async function sendPasswordResetLink(to: string, url: string) {
- await sendEmail({ to, subject: "Reset your AI Job Automation password",
-  text: "Use this one-time link to reset your password: " + url + ". It expires in 15 minutes. If you did not request this, ignore this email.",
-  html: "<p>Use this one-time link to reset your password:</p><p><a href=\"" + url + "\">Reset password</a></p><p>This link expires in 15 minutes. If you did not request this, ignore this email.</p>" });
+  const htmlUrl = url
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+  await sendEmail({
+    to,
+    subject: "Reset your AI Job Automation password",
+    text: "Use this one-time link to reset your password: " + url + ". It expires in 15 minutes. If you did not request this, ignore this email.",
+    html: "<p>Use this one-time link to reset your password:</p><p><a href=\"" + htmlUrl + "\">Reset password</a></p><p>This link expires in 15 minutes. If you did not request this, ignore this email.</p>"
+  });
 }

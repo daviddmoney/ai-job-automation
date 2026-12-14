@@ -7,6 +7,7 @@ export interface JobSearchFilters {
   preferredRegions: string[];
   preferredCities: string[];
   preferredWorkModes: Array<"ONSITE" | "HYBRID" | "REMOTE" | "FLEXIBLE">;
+  preferredJobTitles: string[];
   employmentTypes: string[];
   jobCategories: string[];
   worldwideSearch: boolean;
@@ -22,6 +23,9 @@ const getCachedJobs = unstable_cache(
       { OR: [{ publishedAt: { gte: since } }, { discoveredAt: { gte: since } }] }
     ];
     if (filters.preferredWorkModes.length) and.push({ workMode: { in: filters.preferredWorkModes } });
+    if (filters.preferredJobTitles.length) {
+      and.push({ OR: filters.preferredJobTitles.map(title => ({ title: { contains: title, mode: "insensitive" } })) });
+    }
     if (filters.employmentTypes.length) and.push({ employmentType: { in: filters.employmentTypes } });
     if (filters.jobCategories.length) and.push({ jobCategory: { in: filters.jobCategories } });
 

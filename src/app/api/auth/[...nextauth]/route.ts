@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handlers } from "@/auth";
+import { recordAuthLoginFailureForEmail } from "@/lib/auth-sessions";
 import { consumeCredentialsLoginEndpointLimit, consumeOAuthInitiationEndpointLimit } from "@/lib/rate-limit";
 import { createLoginRateLimitPass } from "@/lib/request-identity";
 
@@ -45,6 +46,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: "Sign-in is temporarily unavailable." }, { status: 503 });
     }
     if (!limit.allowed) {
+      await recordAuthLoginFailureForEmail(email, "RATE_LIMITED", request.headers.get("user-agent"));
       return NextResponse.json(
         { message: "Too many sign-in attempts. Please wait before trying again." },
         { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
