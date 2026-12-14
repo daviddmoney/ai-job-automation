@@ -42,6 +42,7 @@
     "@prisma/config": {
       "deepmerge-ts": "^8.0.2"
     },
+    "cross-spawn": "7.1.1",
     "postcss": "^8.5.32",
     "effect": "3.22.1"
   }
